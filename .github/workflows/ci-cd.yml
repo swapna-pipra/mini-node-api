@@ -1,0 +1,102 @@
+# ============================================================
+# CI/CD Pipeline — mini-node-api
+# Runs on every push and pull request to the main branch
+# ============================================================
+
+name: CI/CD Pipeline
+
+# TRIGGER: When does this pipeline run?
+on:
+  push:
+    branches: [main]         # Run when code is pushed to main
+  pull_request:
+    branches: [main]         # Run when a Pull Request targets main
+
+# JOBS: The pipeline is made of jobs. Each job runs on a fresh machine.
+jobs:
+
+  # ────────────────────────────────────────────────────────
+  # JOB 1 — CI (Continuous Integration)
+  # Goal: Make sure the code is clean and all tests pass
+  # ────────────────────────────────────────────────────────
+  ci:
+    name: Lint & Test
+    runs-on: ubuntu-latest   # GitHub spins up a fresh Ubuntu machine
+
+    steps:
+      # Step 1: Download the code from GitHub onto the machine
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Step 2: Install Node.js on the machine
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'       # Cache node_modules to speed up future runs
+
+      # Step 3: Install all packages listed in package.json
+      - name: Install dependencies
+        run: npm ci            # "ci" is stricter than "install" — good for pipelines
+
+      # Step 4: Run ESLint to check for code style errors
+      - name: Lint code
+        run: npm run lint
+
+      # Step 5: Run Jest tests and generate a coverage report
+      - name: Run tests
+        run: npm test
+
+      # Step 6: Upload the coverage report as a downloadable artifact
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+
+  # ────────────────────────────────────────────────────────
+  # JOB 2 — CD (Continuous Deployment)
+  # Goal: Deploy the app after CI passes (only on push to main)
+  # This job WAITS for the "ci" job to succeed before running
+  # ────────────────────────────────────────────────────────
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    needs: ci                # Only run if "ci" job passes
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install production dependencies
+        run: npm ci --omit=dev  # Only install runtime deps, not devDependencies
+
+      # ── OPTION A: Deploy to Render.com ───────────────────
+      # Uncomment and set RENDER_DEPLOY_HOOK in GitHub Secrets
+      # - name: Trigger Render deploy
+      #   run: curl -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}"
+
+      # ── OPTION B: Deploy to Railway ──────────────────────
+      # Uncomment, install Railway CLI, and set RAILWAY_TOKEN in GitHub Secrets
+      # - name: Deploy to Railway
+      #   run: npx railway up
+      #   env:
+      #     RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+
+      # ── PLACEHOLDER (works without any external service) ─
+      - name: Simulate deployment
+        run: |
+          echo "=========================================="
+          echo "  Deploying mini-node-api to production"
+          echo "  Commit: ${{ github.sha }}"
+          echo "  Branch: ${{ github.ref_name }}"
+          echo "  Triggered by: ${{ github.actor }}"
+          echo "=========================================="
+          echo "Deployment complete!"
